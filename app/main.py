@@ -2400,8 +2400,47 @@ class MainWindow(QMainWindow):
 
 # ── Entry point ───────────────────────────────────────────────────────────────
 
+def _install_crash_hook():
+    """Show unexpected exceptions instead of dying silently.
+
+    PyQt5 aborts the process when a Python exception escapes a slot and
+    sys.excepthook is still the default; in the --windowed exe there is no
+    console either, so the app simply vanished (UrROM#1).  Log the traceback
+    to the user's home folder, show it, and keep the event loop alive.
+    """
+    import traceback
+    import datetime
+
+    def hook(exc_type, exc, tb):
+        text = "".join(traceback.format_exception(exc_type, exc, tb))
+        log = Path.home() / "UrROM_crash.log"
+        stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        try:
+            with open(log, "a", encoding="utf-8") as fh:
+                fh.write(f"--- {APP_NAME} {APP_VERSION} {stamp}" + chr(10) + text + chr(10))
+        except OSError:
+            pass
+        try:
+            if sys.__stderr__:
+                sys.__stderr__.write(text)
+        except Exception:
+            pass
+        try:
+            QMessageBox.critical(
+                None, f"{APP_NAME} - unexpected error",
+                "Something went wrong. UrROM keeps running, but the last action may be incomplete."
+                + chr(10) * 2 + f"{exc_type.__name__}: {exc}" + chr(10) * 2
+                + f"The full traceback was appended to {log}" + chr(10)
+                + "Please attach it to a GitHub issue.")
+        except Exception:
+            pass
+
+    sys.excepthook = hook
+
+
 def main():
     app = QApplication(sys.argv)
+    _install_crash_hook()
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(APP_VERSION)
     win = MainWindow()

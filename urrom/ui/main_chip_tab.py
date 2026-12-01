@@ -216,17 +216,23 @@ class MainChipTab(QWidget):
         # SD VE detection notice (551AA_0202 only)
         sw = getattr(variant, "software_id", "")
         if sw == "551AA_0202":
-            from urrom.hw_patches import _analyse_sd_ve
-            sd_result = _analyse_sd_ve(bytes(rom))
-            if sd_result and "POPULATED" in sd_result.detail:
+            # UrROM#1: this used to import a function that never existed, which took the
+            # frozen app down silently on every prjmod file.  detect_patches() is the
+            # detector the Hardware tab uses; a notice must never be able to crash a load.
+            try:
+                from urrom.hw_patches import detect_patches
+                sd_result = next((r for r in detect_patches(bytes(rom), sw)
+                                  if r.name == "Speed Density (SD) Mode"), None)
+            except Exception:                       # pragma: no cover - defensive
+                sd_result = None
+            if sd_result and sd_result.status == "DETECTED":
                 self._sd_bar.setText(
-                    f"⚡  SD mode active — VE table populated at WH 0x2074. "
-                    f"Select 'VE Table' to edit.  MAP sensor: {sd_result.status}")
+                    "⚡  SD mode active — VE table populated at WH 0x2074. "
+                    "Select 'VE Table' to edit. The Hardware tab shows the MAP sensor it needs.")
                 self._sd_bar.setVisible(True)
             elif sd_result:
                 self._sd_bar.setText(
-                    f"ℹ  SD mode NOT active — VE table is blank (MAF-based tune). "
-                    f"Detected: {sd_result.status}")
+                    "ℹ  SD mode NOT active — VE table at WH 0x2074 is blank (MAF-based tune).")
                 self._sd_bar.setStyleSheet(
                     f"color:{FG_DIM};font-size:10px;padding:4px 8px;"
                     f"background:{BG2};border-left:3px solid {FG_DIM};border-radius:2px;")

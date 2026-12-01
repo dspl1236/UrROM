@@ -1375,6 +1375,40 @@ class TestPublishedImages:
 
 # -- Heat-map / 3D map views (2026-09-09) ---------------------------------------
 
+class TestPrjmodOpen:
+    """UrROM#1 (Neural90): opening any prjmod (551AA_0202) image closed the app without a
+    message.  MainChipTab.load imported a helper that never existed; the windowed exe then
+    died on the uncaught ImportError.  Stock images skipped that branch, hence worked."""
+
+    @pytest.fixture(autouse=True)
+    def _qt(self):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        QApplication = pytest.importorskip("PyQt5.QtWidgets").QApplication
+        self.app = QApplication.instance() or QApplication([])
+
+    def test_main_chip_tab_loads_prjmod(self):
+        from urrom.ui.main_chip_tab import MainChipTab
+        from urrom.ecu_profiles import normalize_rom, detect_rom
+        wh, _ = normalize_rom(bytes(load_rom("prj_stock_aan-aby_551aa_0202.bin")))
+        det = detect_rom(wh)
+        assert det.variant.software_id == "551AA_0202"
+        tab = MainChipTab()
+        tab.load(bytearray(wh), det.variant)            # used to raise ImportError
+        assert tab._sd_bar.isVisibleTo(tab) and "SD mode" in tab._sd_bar.text()
+        assert "active" in tab._sd_bar.text()          # prj's base ships a populated VE table
+
+    def test_main_window_opens_prjmod(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "urrom_app_main_prj", str(Path(__file__).resolve().parent.parent / "app" / "main.py"))
+        mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+        w = mod.MainWindow()
+        w._load_main(Path(__file__).resolve().parent.parent / "roms" / "prj_stock_aan-aby_551aa_0202.bin")
+        assert len(w._main_rom) == 0x8000
+        # the crash hook exists and writes somewhere sane
+        assert callable(mod._install_crash_hook)
+
+
 class TestMapPlotView:
     @pytest.fixture(autouse=True)
     def _qt(self):
